@@ -324,6 +324,24 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(tuple(tuple(len(set(result.numbers) & set(part)) for part in parent)
                                        for parent in groups), plan)
 
+    def test_requested_paired_profiles_with_max_two_previous_matches(self):
+        draws = parse_draws(dataset())[0]
+        estimates = estimate(draws)
+        groups = frequency_subgroups(estimates)
+        reference = draws[-1]
+        for seed in range(3):
+            results = balanced_recommendations(estimates, rng=random.Random(seed), limit_ticket_rows=True,
+                                               limit_ticket_columns=True, use_historical_profiles=False,
+                                               previous_draw=reference)
+            self.assertEqual(len(results), 10)
+            self.assertEqual(tuple(r.subcomposition for r in results), OUTPUT_SUBCOMPOSITION_PLAN)
+            self.assertEqual(len({tuple(sorted(r.numbers)) for r in results}), 10)
+            for result in results:
+                self.assertLessEqual(len(set(result.numbers) & set(reference)), 2)
+                self.assertTrue(passes_ticket_grid_rules(result.numbers))
+                self.assertEqual(tuple(tuple(len(set(result.numbers) & set(part)) for part in parent)
+                                       for parent in groups), result.subcomposition)
+
 
 if __name__ == '__main__':
     unittest.main()

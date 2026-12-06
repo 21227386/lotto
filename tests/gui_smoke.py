@@ -48,7 +48,7 @@ def run():
                 with patch('lotto_gui.balanced_recommendations', wraps=balanced_recommendations) as calculation:
                     app.analyze()
                     assert calculation.call_args.kwargs['use_historical_profiles'] is False
-                    assert calculation.call_args.kwargs.get('previous_draw') is None
+                    assert calculation.call_args.kwargs['previous_draw'] == app.data.draws[-1]
                 app.update()
                 assert app.revealing and app.machine.running
                 assert app.revealed_count == 0
@@ -77,6 +77,7 @@ def run():
                 assert app.select_button['text'] == 'Select Input File'
                 assert 'Text' not in classes(app) and 'Treeview' not in classes(app)
                 assert len(app.recommendations) == 10
+                assert all(len(set(r.numbers) & set(app.data.draws[-1])) <= 2 for r in app.recommendations)
                 assert len({r.numbers for r in app.recommendations}) == 10
                 assert all(len(set(r.numbers)) == 6 and passes_ticket_grid_rules(r.numbers) for r in app.recommendations)
                 groups = frequency_groups(estimate(app.data.draws))
@@ -104,7 +105,9 @@ def run():
                 assert {'구매 용지 행 제한', '구매 용지 열 제한'} <= {row[0] for row in result['설정'].values}
                 settings = dict(result['설정'].values)
                 assert '최대 2개' in settings['구매 용지 열 제한']
-                assert '직전 회차 중복 제한' not in settings
+                assert '최대 2개' in settings['직전 회차 중복 제한']
+                assert settings['직전 회차'] == 1248
+                assert settings['직전 본번호'] == ', '.join(map(str, sorted(app.data.draws[-1])))
                 assert '5가지 세부 구성마다 상위 2세트' in settings['고:중:저 구성']
                 assert not any('연속 3개 금지' in str(row[1]) or 'n,n+7,n+14 금지' in str(row[1]) for row in result['설정'].values)
                 assert list(result['추천번호'].iter_rows(min_row=2, values_only=True)) == [
@@ -144,10 +147,12 @@ def run():
                     wb.active.append(rng6.sample(range(1, 46), 6))
                 wb.save(six_column)
                 wb.close()
-                app.load_path(six_column)
-                app.analyze()
-                app.finish_reveal()
-                assert len(app.recommendations) == 10 and app.data.ids == []
+                try:
+                    app.load_path(six_column)
+                    raise AssertionError('Draw is required to identify the previous round')
+                except ValueError as exc:
+                    assert 'Draw' in str(exc)
+                assert app.data is None and not app.recommendations
             print('GUI_SMOKE_OK: all 413 rows, compact GUI, nested nine-group quotas, ranked group labels, font and copyright, black bold group maxima including ties, ten filtered sets, ranked reveal, 3D perspective scene, skip and cancellation, Excel export')
         finally:
             app.destroy()
