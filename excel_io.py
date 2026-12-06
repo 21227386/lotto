@@ -204,7 +204,7 @@ def write_recommendations(path, recommendations, data, strength, limit_ticket_ro
     if limit_ticket_rows:
         meta.append(['구매 용지 행 제한', '1~7, 8~14, 15~21, 22~28, 29~35, 36~42, 43~45에서 각 최대 2개'])
     if limit_ticket_columns:
-        meta.append(['구매 용지 열 제한', '(번호-1)을 7로 나눈 나머지가 같은 번호는 최대 3개, 떨어진 번호도 포함'])
+        meta.append(['구매 용지 열 제한', '(번호-1)을 7로 나눈 나머지가 같은 번호는 최대 2개, 떨어진 번호도 포함'])
     if previous is not None:
         meta.append(['직전 회차 중복 제한', '입력 파일의 최대 회차 본번호와 세트별 최대 2개 중복 허용'])
         meta.append(['직전 회차', previous[0]])

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from openpyxl import Workbook, load_workbook
 from excel_io import HEADERS
 from lotto_gui import App
-from model import HISTORICAL_COMPOSITION_PLAN as COMPOSITION_PLAN, HISTORICAL_SUBCOMPOSITION_PLAN as SUBCOMPOSITION_PLAN, passes_pattern_rules, passes_ticket_row_rules, passes_ticket_grid_rules, estimate, frequency_groups, frequency_subgroups
+from model import OUTPUT_COMPOSITION_PLAN as COMPOSITION_PLAN, OUTPUT_SUBCOMPOSITION_PLAN as SUBCOMPOSITION_PLAN, passes_pattern_rules, passes_ticket_row_rules, passes_ticket_grid_rules, balanced_recommendations, estimate, frequency_groups, frequency_subgroups
 
 
 def classes(widget):
@@ -45,7 +45,10 @@ def run():
                     for number, label in zip(numbers, row):
                         assert str(label['foreground']) == ('#000000' if number in expected_bold else '#687585')
                         assert ('bold' in str(label['font'])) == (number in expected_bold)
-                app.analyze()
+                with patch('lotto_gui.balanced_recommendations', wraps=balanced_recommendations) as calculation:
+                    app.analyze()
+                    assert calculation.call_args.kwargs['use_historical_profiles'] is False
+                    assert calculation.call_args.kwargs.get('previous_draw') is None
                 app.update()
                 assert app.revealing and app.machine.running
                 assert app.revealed_count == 0
@@ -74,7 +77,6 @@ def run():
                 assert app.select_button['text'] == 'Select Input File'
                 assert 'Text' not in classes(app) and 'Treeview' not in classes(app)
                 assert len(app.recommendations) == 10
-                assert all(len(set(r.numbers) & set(app.data.draws[-1])) <= 2 for r in app.recommendations)
                 assert len({r.numbers for r in app.recommendations}) == 10
                 assert all(len(set(r.numbers)) == 6 and passes_ticket_grid_rules(r.numbers) for r in app.recommendations)
                 groups = frequency_groups(estimate(app.data.draws))
@@ -100,11 +102,10 @@ def run():
                 assert result['설정']['B3'].value == 413
                 assert result['추천번호'].max_row == 11
                 assert {'구매 용지 행 제한', '구매 용지 열 제한'} <= {row[0] for row in result['설정'].values}
-                assert '최대 3개' in dict(result['설정'].values)['구매 용지 열 제한']
-                assert dict(result['설정'].values)['직전 회차'] == 1248
-                assert dict(result['설정'].values)['직전 본번호'] == ', '.join(map(str, sorted(app.data.draws[-1])))
-                assert '최대 2개' in dict(result['설정'].values)['직전 회차 중복 제한']
-                assert '10가지 구성마다 1세트' in dict(result['설정'].values)['고:중:저 구성']
+                settings = dict(result['설정'].values)
+                assert '최대 2개' in settings['구매 용지 열 제한']
+                assert '직전 회차 중복 제한' not in settings
+                assert '5가지 세부 구성마다 상위 2세트' in settings['고:중:저 구성']
                 assert not any('연속 3개 금지' in str(row[1]) or 'n,n+7,n+14 금지' in str(row[1]) for row in result['설정'].values)
                 assert list(result['추천번호'].iter_rows(min_row=2, values_only=True)) == [
                     (i + 1,) + r.numbers + (':'.join(map(str, r.composition)), ', '.join(':'.join(map(str, p)) for p in r.subcomposition)) for i, r in enumerate(first)]
@@ -136,6 +137,17 @@ def run():
                 assert not app.emphasized_numbers
                 assert all(str(label['foreground']) == '#687585' and 'bold' not in str(label['font']) for row in app.group_number_labels for label in row)
                 assert all(label['text'] == '—' for row in app.number_labels for label in row)
+                six_column = Path(tmp) / 'numbers_only.xlsx'
+                wb = Workbook()
+                rng6 = random.Random(101)
+                for _ in range(412):
+                    wb.active.append(rng6.sample(range(1, 46), 6))
+                wb.save(six_column)
+                wb.close()
+                app.load_path(six_column)
+                app.analyze()
+                app.finish_reveal()
+                assert len(app.recommendations) == 10 and app.data.ids == []
             print('GUI_SMOKE_OK: all 413 rows, compact GUI, nested nine-group quotas, ranked group labels, font and copyright, black bold group maxima including ties, ten filtered sets, ranked reveal, 3D perspective scene, skip and cancellation, Excel export')
         finally:
             app.destroy()
